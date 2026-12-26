@@ -31,6 +31,23 @@ llm = ChatGoogleGenerativeAI(
     max_output_tokens=8192,
 )
 
+def _extract_text_content(content) -> str:
+    """Normalize AIMessage.content (str or list of content blocks) to plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                block_type = block.get("type")
+                if (block_type == "text" or block_type is None) and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+        return "".join(parts)
+    return str(content) if content is not None else ""
+
+
 def _clean_json_response(raw: str) -> str:
     raw = raw.strip()
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
@@ -56,7 +73,7 @@ async def _extract_query_entities(question: str) -> list[str]:
     prompt = QUERY_ENTITY_PROMPT.format(question=question)
     try:
         response = await llm.ainvoke([HumanMessage(content=prompt)])
-        cleaned = _clean_json_response(response.content)
+        cleaned = _clean_json_response(_extract_text_content(response.content))
         entities = json.loads(cleaned)
         if isinstance(entities, list):
             return [str(e) for e in entities]
@@ -209,7 +226,7 @@ async def answer_question(question: str, user_id: str, top_k: int = 8) -> dict:
     response = await llm.ainvoke([HumanMessage(content=prompt)])
 
     return {
-        "answer": response.content,
+        "answer": _extract_text_content(response.content),
         "sources": sources,
         "graph_facts": graph_facts
     }

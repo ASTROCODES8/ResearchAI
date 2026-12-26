@@ -47,6 +47,23 @@ llm = ChatGoogleGenerativeAI(
 )
 
 
+def _extract_text_content(content) -> str:
+    """Normalize AIMessage.content (str or list of content blocks) to plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                block_type = block.get("type")
+                if (block_type == "text" or block_type is None) and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+        return "".join(parts)
+    return str(content) if content is not None else ""
+
+
 def _clean_json_response(raw: str) -> str:
     """Strip markdown code fences if present and extract the JSON object."""
     raw = raw.strip()
@@ -120,7 +137,7 @@ async def extract_graph_data(full_text: str) -> dict:
 
     try:
         response = await llm.ainvoke([HumanMessage(content=prompt)])
-        raw_content = response.content
+        raw_content = _extract_text_content(response.content)
 
         cleaned = _clean_json_response(raw_content)
         data = json.loads(cleaned)
